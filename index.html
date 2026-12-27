@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Atlas — Carte de Voyage</title>
   <meta name="theme-color" content="#F7F4EA" id="meta-theme-color" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Atlas" />
@@ -47,6 +48,10 @@
       <button type="button" id="auth-toggle-mode" class="btn-secondary btn-block auth-toggle-btn">
         Créer un compte
       </button>
+
+      <button type="button" id="btn-install-auth" class="btn-ghost btn-block install-app-btn">
+        Installer l'application sur le téléphone
+      </button>
     </div>
   </section>
 
@@ -83,6 +88,9 @@
         <button id="btn-voyager" class="btn-primary">Voyager</button>
         <button id="btn-open-gallery" class="btn-secondary">Galerie</button>
       </div>
+      <button type="button" id="btn-install-home" class="btn-ghost install-app-btn home-install-btn">
+        Installer l'application sur le téléphone
+      </button>
     </div>
   </section>
 
@@ -179,7 +187,7 @@
         <div class="settings-card">
           <h3>Gestion des cookies et traceurs</h3>
           <p class="card-desc">
-            Atlas n'utilise aucun traceur publicitaire. Vous pouvez accepter ou refuser les préférences de stockage non essentielles à tout moment.
+            Atlas n'utilise aucun traceur publicitaire. Vous pouvez lire le détail, accepter, refuser ou supprimer votre choix de cookies à tout moment.
           </p>
           <div class="cookie-status-row">
             <span>Statut actuel :</span>
@@ -189,12 +197,17 @@
             <button id="btn-accept-cookies" class="btn-secondary">Tout accepter</button>
             <button id="btn-refuse-cookies" class="btn-secondary">Tout refuser</button>
           </div>
+          <div class="rgpd-actions-col" style="margin-top: 10px;">
+            <button id="btn-read-cookies-settings" class="btn-ghost btn-block">Lire la liste et l'usage des cookies</button>
+            <button id="btn-delete-cookies" class="btn-danger btn-block">Supprimer les cookies et préférences locales</button>
+          </div>
+          <p id="cookie-settings-feedback" class="form-feedback hidden"></p>
         </div>
 
         <div class="settings-card">
           <h3>Vos droits (Accès, portabilité et effacement)</h3>
           <p class="card-desc">
-            Conformément au RGPD, vous pouvez exporter l'ensemble de vos voyages et photos au format JSON ou supprimer définitivement votre compte et toutes vos données.
+            Conformément au RGPD, vous pouvez exporter l'ensemble de vos voyages et photos au format JSON ou supprimer définitivement votre compte et toutes vos données de Supabase.
           </p>
           <div class="rgpd-actions-col">
             <button id="btn-export-data" class="btn-secondary btn-block">Exporter mes données (JSON)</button>
@@ -203,13 +216,13 @@
           <p id="delete-account-feedback" class="form-feedback hidden"></p>
         </div>
 
-        <div class="settings-card">
-          <h3>Politique de confidentialité</h3>
+        <div class="settings-card" id="cookie-details-card">
+          <h3>Détail des cookies et politique de confidentialité</h3>
           <ul class="privacy-list">
-            <li><strong>Données collectées :</strong> pseudo, e-mail, pays et villes sélectionnés, dates de séjour et photos importées.</li>
-            <li><strong>Finalité :</strong> afficher votre carte personnelle et votre galerie de souvenirs.</li>
-            <li><strong>Stockage :</strong> les données sont synchronisées dans Supabase (région UE) et ne sont vendues à aucun tiers.</li>
-            <li><strong>Carte &amp; recherche :</strong> fond cartographique vectoriel local/GeoJSON sans clé d'API externe et recherche OpenStreetMap.</li>
+            <li><strong>Stockage essentiel (authentification &amp; préférences) :</strong> session de connexion Supabase, thème clair/sombre et choix de consentement.</li>
+            <li><strong>Données de voyage :</strong> pays et villes marqués, dates de séjour et photos compressées synchronisées dans Supabase (`travels`).</li>
+            <li><strong>Aucun cookie publicitaire :</strong> aucun suivi marketing ou revente de données.</li>
+            <li><strong>Carte &amp; recherche :</strong> fond cartographique avec clé d'API et recherche de lieux via OpenStreetMap / Nominatim.</li>
           </ul>
         </div>
       </div>
@@ -262,6 +275,28 @@
     </div>
   </div>
 
+  <!-- Modale lecture des cookies -->
+  <div id="cookie-info-modal" class="modal hidden">
+    <div class="modal-content">
+      <button id="close-cookie-info" class="close-btn" aria-label="Fermer">&times;</button>
+      <span class="modal-tag">Transparence RGPD</span>
+      <h2 style="font-size: 1.45rem; margin-bottom: 12px;">Informations sur les cookies</h2>
+      <p class="card-desc" style="margin-bottom: 12px;">
+        Avant d'accepter ou de refuser, voici ce qu'utilise Atlas :
+      </p>
+      <ul class="privacy-list" style="margin-bottom: 16px;">
+        <li><strong>Session utilisateur :</strong> maintient votre connexion à votre compte Atlas.</li>
+        <li><strong>Préférences d'affichage :</strong> mémorise le thème clair ou sombre et votre choix de cookies.</li>
+        <li><strong>Données de voyage :</strong> enregistre vos lieux, dates et photos sur votre compte.</li>
+        <li><strong>Pas de pub :</strong> aucun cookie publicitaire ou de pistage tiers.</li>
+      </ul>
+      <div class="rgpd-btn-row">
+        <button id="modal-cookie-refuse" class="btn-secondary">Tout refuser</button>
+        <button id="modal-cookie-accept" class="btn-primary">Tout accepter</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Visionneuse plein écran -->
   <div id="lightbox" class="modal hidden">
     <div class="lightbox-content">
@@ -275,9 +310,10 @@
   <!-- Bandeau cookies RGPD -->
   <div id="cookie-banner" class="cookie-banner hidden" role="dialog" aria-label="Gestion des cookies">
     <p>
-      Nous respectons votre vie privée. Choisissez si vous acceptez ou refusez le stockage non essentiel. Vous pouvez modifier ce choix dans les Paramètres.
+      Nous respectons votre vie privée. Vous pouvez lire le détail des cookies avant de choisir d'accepter ou de refuser.
     </p>
     <div class="cookie-banner-actions">
+      <button id="banner-read" class="btn-ghost">Lire les cookies</button>
       <button id="banner-refuse" class="btn-secondary">Tout refuser</button>
       <button id="banner-accept" class="btn-secondary">Tout accepter</button>
     </div>

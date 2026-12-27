@@ -1,9 +1,67 @@
 // =========================================================================
-// CONFIGURATION SUPABASE (SANS CLÉ D'API CARTE)
+// CONFIGURATION SUPABASE & CARTE AVEC CLÉ D'API
 // =========================================================================
 const SUPABASE_URL = "https://dpvuhgxjoadqemefpaox.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_XW5b5ENvmixCJ1nWBHXELQ_BAKeN5qA";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Renseignez votre clé d'API cartographique et, si besoin, l'URL des tuiles
+// Exemple MapTiler : https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${MAP_API_KEY}
+// Exemple Thunderforest / Stadia / fournisseur custom : renseignez MAP_TILE_URL avec {MAP_API_KEY}
+const MAP_API_KEY = "hoN8RFECWSzhsOLjR94K";
+const MAP_TILE_URL = "";
+
+function getResolvedTileUrl() {
+  if (MAP_TILE_URL && MAP_TILE_URL.trim()) {
+    return MAP_TILE_URL.replace("{MAP_API_KEY}", encodeURIComponent(MAP_API_KEY));
+  }
+  if (MAP_API_KEY && MAP_API_KEY !== "COLLE_TA_CLE_API_CARTE_ICI") {
+    return `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=${encodeURIComponent(MAP_API_KEY)}`;
+  }
+  return "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+}
+
+// =========================================================================
+// INSTALLATION APPLICATION SUR TÉLÉPHONE (PWA)
+// =========================================================================
+let deferredInstallPrompt = null;
+const btnInstallAuth = document.getElementById("btn-install-auth");
+const btnInstallHome = document.getElementById("btn-install-home");
+
+function isStandaloneMode() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function updateInstallButtonsVisibility() {
+  const hide = isStandaloneMode();
+  if (btnInstallAuth) btnInstallAuth.classList.toggle("hidden", hide);
+  if (btnInstallHome) btnInstallHome.classList.toggle("hidden", hide);
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallButtonsVisibility();
+});
+
+async function triggerAppInstall() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    return;
+  }
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIos) {
+    alert("Sur iPhone / iPad : appuyez sur le bouton Partager (carré avec flèche), puis choisissez « Sur l'écran d'accueil ».");
+  } else {
+    alert("Pour installer l'application : ouvrez le menu du navigateur (⋮) puis sélectionnez « Installer l'application » ou « Ajouter à l'écran d'accueil ».");
+  }
+}
+
+if (btnInstallAuth) btnInstallAuth.addEventListener("click", triggerAppInstall);
+if (btnInstallHome) btnInstallHome.addEventListener("click", triggerAppInstall);
+updateInstallButtonsVisibility();
 
 // =========================================================================
 // THÈME (CLAIR / SOMBRE) + AMPOULE
@@ -19,9 +77,7 @@ function applyTheme(theme) {
   htmlEl.setAttribute("data-theme", theme);
   localStorage.setItem("atlasTheme", theme);
   metaThemeColor.setAttribute("content", theme === "light" ? "#F7F4EA" : "#166534");
-  if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-  renderCountryLabels();
-  renderSearchedCities();
+  renderPlaceMarkers();
 }
 
 function toggleThemeWithLamp() {
@@ -58,8 +114,7 @@ function showScreen(screen) {
     if (!map) initMap();
     else setTimeout(() => {
       map.invalidateSize();
-      renderCountryLabels();
-      renderSearchedCities();
+      renderPlaceMarkers();
     }, 120);
   } else if (screen === galleryScreen) {
     renderGlobalGallery();
@@ -195,8 +250,7 @@ async function loadTravelsFromSupabase() {
     };
   });
   localStorage.setItem("travelMapData", JSON.stringify(userData));
-  if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-  renderSearchedCities();
+  renderPlaceMarkers();
 }
 
 async function syncTravelToSupabase(placeKey, entry) {
@@ -269,15 +323,18 @@ accountForm.addEventListener("submit", async (e) => {
 });
 
 // =========================================================================
-// RGPD : COOKIES, EXPORT & SUPPRESSION DE COMPTE À 100%
+// RGPD : LECTURE COOKIES, SUPPRESSION COOKIES, EXPORT & SUPPRESSION COMPTE
 // =========================================================================
 const cookieBanner = document.getElementById("cookie-banner");
 const cookieStatusLabel = document.getElementById("cookie-status-label");
+const cookieInfoModal = document.getElementById("cookie-info-modal");
+const cookieSettingsFeedback = document.getElementById("cookie-settings-feedback");
 const deleteAccountFeedback = document.getElementById("delete-account-feedback");
 
 function setCookieConsent(value) {
   localStorage.setItem("atlasCookieConsent", value);
   cookieBanner.classList.add("hidden");
+  cookieInfoModal.classList.add("hidden");
   updateCookieStatusUI();
 }
 
@@ -288,7 +345,7 @@ function updateCookieStatusUI() {
   } else if (consent === "refused") {
     cookieStatusLabel.textContent = "Refusé";
   } else {
-    cookieStatusLabel.textContent = "Non défini";
+    cookieStatusLabel.textContent = "Supprimé / Non défini";
   }
 }
 
@@ -296,10 +353,29 @@ if (!localStorage.getItem("atlasCookieConsent")) {
   cookieBanner.classList.remove("hidden");
 }
 
+document.getElementById("banner-read").addEventListener("click", () => cookieInfoModal.classList.remove("hidden"));
+document.getElementById("btn-read-cookies-settings").addEventListener("click", () => cookieInfoModal.classList.remove("hidden"));
+document.getElementById("close-cookie-info").addEventListener("click", () => cookieInfoModal.classList.add("hidden"));
+cookieInfoModal.addEventListener("click", (e) => {
+  if (e.target === cookieInfoModal) cookieInfoModal.classList.add("hidden");
+});
+
+document.getElementById("modal-cookie-accept").addEventListener("click", () => setCookieConsent("accepted"));
+document.getElementById("modal-cookie-refuse").addEventListener("click", () => setCookieConsent("refused"));
 document.getElementById("banner-accept").addEventListener("click", () => setCookieConsent("accepted"));
 document.getElementById("banner-refuse").addEventListener("click", () => setCookieConsent("refused"));
 document.getElementById("btn-accept-cookies").addEventListener("click", () => setCookieConsent("accepted"));
 document.getElementById("btn-refuse-cookies").addEventListener("click", () => setCookieConsent("refused"));
+
+document.getElementById("btn-delete-cookies").addEventListener("click", () => {
+  localStorage.removeItem("atlasCookieConsent");
+  localStorage.removeItem("atlasTheme");
+  updateCookieStatusUI();
+  cookieBanner.classList.remove("hidden");
+  cookieSettingsFeedback.textContent = "Les préférences de cookies et le thème local ont été supprimés.";
+  cookieSettingsFeedback.style.color = "var(--status-visited)";
+  cookieSettingsFeedback.classList.remove("hidden");
+});
 
 document.getElementById("btn-export-data").addEventListener("click", () => {
   const exportPayload = {
@@ -319,12 +395,12 @@ document.getElementById("btn-export-data").addEventListener("click", () => {
 });
 
 document.getElementById("btn-delete-account").addEventListener("click", async () => {
-  const confirmed = confirm("Voulez-vous vraiment supprimer définitivement votre compte authentifié ainsi que tous vos voyages, dates et photos ?");
+  const confirmed = confirm("Voulez-vous vraiment supprimer définitivement votre compte Supabase ainsi que toutes vos données de voyage ?");
   if (!confirmed) return;
 
   deleteAccountFeedback.classList.remove("hidden");
   deleteAccountFeedback.style.color = "var(--text-muted)";
-  deleteAccountFeedback.textContent = "Suppression du compte et des données en cours...";
+  deleteAccountFeedback.textContent = "Suppression complète du compte et des données en cours...";
 
   let authUserDeleted = false;
 
@@ -352,26 +428,29 @@ document.getElementById("btn-delete-account").addEventListener("click", async ()
       } catch (_) {}
     }
 
-    await supabaseClient.auth.signOut();
+    await supabaseClient.auth.signOut({ scope: "local" }).catch(() => {});
   }
 
   localStorage.removeItem("travelMapData");
   localStorage.removeItem("travelMapCustomCities");
   localStorage.removeItem("atlasAccount");
+  Object.keys(localStorage).forEach((k) => {
+    if (k.startsWith("sb-")) localStorage.removeItem(k);
+  });
+
   userData = {};
   customCities = [];
   userAccount = { name: "", email: "" };
   currentUser = null;
 
-  if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-  renderSearchedCities();
+  renderPlaceMarkers();
   renderGlobalGallery();
-
   deleteAccountFeedback.classList.add("hidden");
+
   alert(
     authUserDeleted
-      ? "Votre compte et toutes vos données ont été supprimés définitivement."
-      : "Vos données de voyage ont été effacées et vous êtes déconnecté. Pour supprimer l'entrée auth.users si la fonction SQL/Edge n'est pas encore créée, exécutez la fonction delete_user_account dans Supabase."
+      ? "Votre compte et toutes vos données ont été supprimés définitivement de Supabase."
+      : "Vos données de voyage ont été supprimées. Vérifiez que la fonction SQL delete_user_account est bien exécutée dans Supabase pour effacer la ligne dans auth.users."
   );
   showScreen(authScreen);
 });
@@ -566,314 +645,110 @@ btnClearDate.addEventListener("click", () => {
 initDateWheels();
 
 // =========================================================================
-// CARTE PROPRE (SANS CLÉ API) : FRONTIÈRES NOIRES, PAYS BEIGE, OCÉAN GRIS CLAIR, ÎLES & NOMS EN NOIR
+// CARTE FLUIDE AVEC CLÉ D'API (SANS BOUTONS + / -, SANS ENTASSEMENT AU DÉZOOM)
 // =========================================================================
 let map = null;
-let countriesLayer = null;
-let countryLabelsGroup = null;
-let searchedCitiesGroup = null;
+let placesLayerGroup = null;
 
 function getPalette() {
   const styles = getComputedStyle(document.documentElement);
   return {
     lived: styles.getPropertyValue("--status-lived").trim() || "#5B8FB9",
     visited: styles.getPropertyValue("--status-visited").trim() || "#2E8B57",
-    wishlist: styles.getPropertyValue("--status-wishlist").trim() || "#EAB308",
-    land: styles.getPropertyValue("--map-land").trim() || "#EFEAD8",
-    stroke: styles.getPropertyValue("--map-border").trim() || "#141715"
+    wishlist: styles.getPropertyValue("--status-wishlist").trim() || "#EAB308"
   };
-}
-
-function getCountryStyle(feature) {
-  const p = getPalette();
-  const name = feature.properties.name || feature.properties.ADMIN || "Inconnu";
-  const entry = userData[`country:${name}`];
-  const status = entry ? entry.status : "none";
-
-  let fillColor = p.land;
-  if (status === "lived") fillColor = p.lived;
-  else if (status === "visited") fillColor = p.visited;
-  else if (status === "wishlist") fillColor = p.wishlist;
-
-  return {
-    fillColor,
-    weight: 1.15,
-    opacity: 1,
-    color: p.stroke,
-    fillOpacity: 0.96
-  };
-}
-
-const MAJOR_ISLANDS_GEOJSON = {
-  type: "FeatureCollection",
-  features: [
-    {
-      type: "Feature",
-      properties: { name: "Islande" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [-24.5, 63.4], [-22.6, 65.8], [-18.5, 66.5], [-14.3, 65.4],
-          [-13.6, 64.2], [-18.0, 63.4], [-24.5, 63.4]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Groenland" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [-51.8, 60.1], [-56.0, 68.0], [-68.0, 76.5], [-42.0, 82.8],
-          [-20.0, 81.2], [-22.0, 70.0], [-42.5, 60.5], [-51.8, 60.1]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Madagascar" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [49.2, -12.1], [50.4, -15.4], [48.2, -21.8], [46.3, -25.2],
-          [44.1, -24.8], [43.5, -19.5], [46.2, -15.6], [49.2, -12.1]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Taïwan" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [120.1, 22.0], [120.2, 25.2], [122.0, 25.0], [121.5, 22.0], [120.1, 22.0]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Hokkaido" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [139.8, 41.5], [140.2, 45.4], [145.6, 44.2], [145.0, 42.8], [139.8, 41.5]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Corse" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [8.55, 41.4], [8.75, 42.95], [9.55, 43.0], [9.45, 41.4], [8.55, 41.4]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Sardaigne" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [8.15, 39.0], [8.25, 41.25], [9.75, 41.15], [9.65, 38.95], [8.15, 39.0]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Sicile" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [12.45, 37.8], [13.4, 38.2], [15.6, 38.2], [15.1, 36.7], [12.6, 37.5], [12.45, 37.8]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Crète" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [23.5, 35.4], [25.0, 35.5], [26.3, 35.1], [24.8, 34.9], [23.5, 35.4]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Hawaï" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [-160.2, 22.1], [-156.0, 20.9], [-154.8, 19.5], [-156.0, 18.9], [-159.8, 21.8], [-160.2, 22.1]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Nouvelle-Calédonie" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [163.6, -20.1], [165.4, -20.8], [167.1, -22.3], [166.2, -22.5], [163.6, -20.1]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Terre-Neuve" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [-59.4, 47.6], [-57.8, 51.5], [-55.4, 51.3], [-52.6, 47.5], [-55.5, 46.8], [-59.4, 47.6]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Sumatra" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [95.2, 5.6], [98.5, 3.8], [104.8, -2.5], [106.0, -5.8], [101.0, -3.2], [95.2, 5.6]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Java" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [105.2, -6.5], [111.5, -6.8], [114.4, -8.6], [106.5, -7.7], [105.2, -6.5]
-        ]]
-      }
-    },
-    {
-      type: "Feature",
-      properties: { name: "Bornéo" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [109.0, 1.8], [114.5, 5.5], [118.8, 4.5], [117.5, -3.8], [111.0, -3.2], [109.0, 1.8]
-        ]]
-      }
-    }
-  ]
-};
-
-let allGeoFeatures = [];
-
-function getFeatureCenter(feature) {
-  try {
-    const layer = L.geoJSON(feature);
-    const bounds = layer.getBounds();
-    if (bounds.isValid()) return bounds.getCenter();
-  } catch (_) {}
-  return null;
-}
-
-function renderCountryLabels() {
-  if (!map || !countryLabelsGroup) return;
-  countryLabelsGroup.clearLayers();
-  const zoom = map.getZoom();
-
-  allGeoFeatures.forEach((feature) => {
-    const name = feature.properties?.name || feature.properties?.ADMIN;
-    if (!name) return;
-    const isIsland = MAJOR_ISLANDS_GEOJSON.features.some((f) => f.properties.name === name);
-    if (isIsland && zoom < 3) return;
-
-    const center = getFeatureCenter(feature);
-    if (!center) return;
-
-    const icon = L.divIcon({
-      className: "country-center-label",
-      html: `<span>${name}</span>`,
-      iconSize: [null, null],
-      iconAnchor: [0, 0]
-    });
-
-    L.marker(center, { icon, interactive: false }).addTo(countryLabelsGroup);
-  });
 }
 
 function initMap() {
   map = L.map("map", {
     center: [24, 10],
-    zoom: 2,
+    zoom: 3,
     minZoom: 2,
-    maxZoom: 15,
+    maxZoom: 18,
+    zoomControl: false,
     worldCopyJump: true
   });
 
-  countryLabelsGroup = L.layerGroup().addTo(map);
-  searchedCitiesGroup = L.layerGroup().addTo(map);
+  L.tileLayer(getResolvedTileUrl(), {
+    maxZoom: 19,
+    tileSize: 256,
+    attribution: "&copy; Carte &amp; OpenStreetMap"
+  }).addTo(map);
 
-  fetch("https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json")
-    .then((res) => res.json())
-    .then((data) => {
-      const merged = {
-        type: "FeatureCollection",
-        features: [...(data.features || []), ...MAJOR_ISLANDS_GEOJSON.features]
-      };
-      allGeoFeatures = merged.features;
+  placesLayerGroup = L.layerGroup().addTo(map);
 
-      countriesLayer = L.geoJSON(merged, {
-        style: getCountryStyle,
-        onEachFeature: (feature, layer) => {
-          const name = feature.properties.name || feature.properties.ADMIN || "Inconnu";
-          layer.on("click", () => openModal("country", name));
-          layer.on("mouseover", () => layer.setStyle({ weight: 2 }));
-          layer.on("mouseout", () => countriesLayer.resetStyle(layer));
-        }
-      }).addTo(map);
-
-      renderCountryLabels();
-    })
-    .catch(() => {
-      allGeoFeatures = MAJOR_ISLANDS_GEOJSON.features;
-      countriesLayer = L.geoJSON(MAJOR_ISLANDS_GEOJSON, {
-        style: getCountryStyle,
-        onEachFeature: (feature, layer) => {
-          const name = feature.properties.name || "Île";
-          layer.on("click", () => openModal("country", name));
-        }
-      }).addTo(map);
-      renderCountryLabels();
-    });
+  // Clic sur la carte pour marquer un lieu précis
+  map.on("click", async (e) => {
+    const { lat, lng } = e.latlng;
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=5&accept-language=fr`
+      );
+      const data = await res.json();
+      const placeName =
+        data?.address?.country ||
+        data?.address?.city ||
+        data?.address?.town ||
+        data?.name ||
+        (data?.display_name ? data.display_name.split(",")[0] : "Lieu");
+      const placeType = data?.address?.country && !data?.address?.city ? "country" : "city";
+      registerAndOpenPlace(placeType, placeName, lat, lng);
+    } catch (_) {
+      registerAndOpenPlace("city", "Lieu sélectionné", lat, lng);
+    }
+  });
 
   map.on("zoomend", () => {
-    renderCountryLabels();
-    renderSearchedCities();
+    renderPlaceMarkers();
   });
+
+  renderPlaceMarkers();
 }
 
-function renderSearchedCities() {
-  if (!map || !searchedCitiesGroup) return;
+function renderPlaceMarkers() {
+  if (!map || !placesLayerGroup) return;
   const p = getPalette();
-  searchedCitiesGroup.clearLayers();
+  const zoom = map.getZoom();
+  placesLayerGroup.clearLayers();
 
-  customCities.forEach((city) => {
-    const entry = userData[`city:${city.name}`];
+  // N'affiche les étiquettes de lieux qu'à partir d'un zoom suffisant pour éviter l'entassement au dézoom
+  const showLabels = zoom >= 4;
+
+  customCities.forEach((place) => {
+    const entry = userData[`${place.type || "city"}:${place.name}`];
     const status = entry ? entry.status : "none";
     const dotColor = status === "none" ? "#141715" : p[status];
 
+    if (status === "none" && !showLabels) return;
+
+    const labelHtml = showLabels
+      ? `<div class="searched-city-marker"><span class="city-dot" style="background:${dotColor}"></span><span>${place.name}</span></div>`
+      : `<div class="searched-city-marker" style="padding:5px;"><span class="city-dot" style="background:${dotColor}"></span></div>`;
+
     const icon = L.divIcon({
       className: "",
-      html: `<div class="searched-city-marker"><span class="city-dot" style="background:${dotColor}"></span><span>${city.name}</span></div>`,
+      html: labelHtml,
       iconSize: [null, null],
-      iconAnchor: [10, 10]
+      iconAnchor: [8, 8]
     });
 
-    const marker = L.marker([city.lat, city.lng], { icon });
+    const marker = L.marker([place.lat, place.lng], { icon });
     marker.on("click", (e) => {
       L.DomEvent.stopPropagation(e);
-      openModal("city", city.name);
+      openModal(place.type || "city", place.name);
     });
-    marker.addTo(searchedCitiesGroup);
+    marker.addTo(placesLayerGroup);
   });
+}
+
+function registerAndOpenPlace(type, name, lat, lng) {
+  const exists = customCities.some((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (!exists) {
+    customCities.push({ type, name, lat, lng });
+    saveData();
+  }
+  renderPlaceMarkers();
+  openModal(type, name);
 }
 
 // =========================================================================
@@ -890,60 +765,30 @@ function performSearch() {
   searchResults.innerHTML = `<div class="search-result-item">Recherche en cours...</div>`;
   searchResults.classList.remove("hidden");
 
-  const matchedCountryFeature = allGeoFeatures.find((f) => {
-    const n = (f.properties?.name || f.properties?.ADMIN || "").toLowerCase();
-    return n === query.toLowerCase() || n.includes(query.toLowerCase());
-  });
-
   fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&accept-language=fr`)
     .then((res) => res.json())
     .then((data) => {
       searchResults.innerHTML = "";
-      const items = [];
-
-      if (matchedCountryFeature) {
-        const cName = matchedCountryFeature.properties.name || matchedCountryFeature.properties.ADMIN;
-        const center = getFeatureCenter(matchedCountryFeature);
-        items.push({
-          type: "country",
-          name: cName,
-          label: `${cName} (Pays / Territoire)`,
-          lat: center ? center.lat : 20,
-          lng: center ? center.lng : 0
-        });
-      }
-
-      if (Array.isArray(data)) {
-        data.forEach((d) => {
-          const shortName = d.display_name.split(",")[0];
-          items.push({
-            type: "city",
-            name: shortName,
-            label: d.display_name,
-            lat: parseFloat(d.lat),
-            lng: parseFloat(d.lon)
-          });
-        });
-      }
-
-      if (!items.length) {
+      if (!Array.isArray(data) || !data.length) {
         searchResults.innerHTML = `<div class="search-result-item">Aucun résultat trouvé.</div>`;
         return;
       }
 
-      items.forEach((item) => {
+      data.forEach((d) => {
+        const shortName = d.display_name.split(",")[0];
+        const isCountry = d.type === "administrative" && d.addresstype === "country";
+        const itemType = isCountry ? "country" : "city";
+
         const div = document.createElement("div");
         div.className = "search-result-item";
-        div.textContent = item.label;
+        div.textContent = d.display_name;
         div.addEventListener("click", () => {
           searchResults.classList.add("hidden");
           searchInput.value = "";
-          if (item.type === "country") {
-            map.setView([item.lat, item.lng], 4);
-            openModal("country", item.name);
-          } else {
-            addOrFocusSearchedCity(item.name, item.lat, item.lng);
-          }
+          const lat = parseFloat(d.lat);
+          const lng = parseFloat(d.lon);
+          map.setView([lat, lng], isCountry ? 5 : 8);
+          registerAndOpenPlace(itemType, shortName, lat, lng);
         });
         searchResults.appendChild(div);
       });
@@ -951,17 +796,6 @@ function performSearch() {
     .catch(() => {
       searchResults.innerHTML = `<div class="search-result-item">Erreur de recherche. Vérifiez votre connexion.</div>`;
     });
-}
-
-function addOrFocusSearchedCity(name, lat, lng) {
-  const exists = customCities.some((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (!exists) {
-    customCities.push({ name, lat, lng });
-    saveData();
-  }
-  map.setView([lat, lng], Math.max(map.getZoom(), 6));
-  renderSearchedCities();
-  openModal("city", name);
 }
 
 searchBtn.addEventListener("click", performSearch);
@@ -1022,8 +856,7 @@ statusBtns.forEach((btn) => {
     userData[activeKey].status = newStatus;
     saveData();
     updateModalUI();
-    if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-    renderSearchedCities();
+    renderPlaceMarkers();
   });
 });
 

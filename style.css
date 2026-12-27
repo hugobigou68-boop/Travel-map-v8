@@ -28,12 +28,12 @@
   --status-wishlist: #EAB308;
   --status-none: #EFEAD8;
 
-  /* Couleurs de la carte propre (sans clé API) */
+  /* Couleurs de la carte */
   --map-ocean: #DCE2E6;
   --map-land: #EFEAD8;
   --map-border: #141715;
   --map-label: #141715;
-  --map-label-halo: rgba(247, 244, 234, 0.9);
+  --map-label-halo: rgba(247, 244, 234, 0.92);
 
   /* Ampoule */
   --lamp-cord: #436654;
@@ -76,7 +76,7 @@
   --map-land: #EFEAD8;
   --map-border: #141715;
   --map-label: #141715;
-  --map-label-halo: rgba(239, 234, 216, 0.9);
+  --map-label-halo: rgba(239, 234, 216, 0.92);
 
   --lamp-cord: #CFE0D4;
   --lamp-socket: #EAB308;
@@ -215,6 +215,17 @@ button:active:not(:disabled) {
 
 .btn-block {
   width: 100%;
+}
+
+.install-app-btn {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+.home-install-btn {
+  max-width: 340px;
 }
 
 /* =========================================================================
@@ -366,7 +377,7 @@ button:active:not(:disabled) {
 }
 
 /* =========================================================================
-   ÉCRAN CARTE PROPRE (SANS CLÉ API, FRONTIÈRES NOIRES, PAYS BEIGE, OCÉAN GRIS CLAIR)
+   ÉCRAN CARTE FLUIDE AVEC CLÉ D'API (SANS + / -)
    ========================================================================= */
 .map-screen {
   position: relative;
@@ -390,6 +401,10 @@ button:active:not(:disabled) {
 .leaflet-container {
   background: var(--map-ocean) !important;
   font-family: "Nunito Sans", sans-serif;
+}
+
+.leaflet-control-zoom {
+  display: none !important;
 }
 
 .leaflet-control-attribution {
@@ -421,7 +436,7 @@ button:active:not(:disabled) {
   background-color: var(--bg-accent-soft);
 }
 
-/* Barre de recherche détachée et épurée (juste champ + bouton Chercher) */
+/* Barre de recherche détachée et épurée */
 .floating-search-container {
   position: fixed;
   top: 18px;
@@ -498,7 +513,7 @@ button:active:not(:disabled) {
   background-color: var(--bg-accent-soft);
 }
 
-/* Noms des pays en noir au centre */
+/* Labels discrets sans entassement au dézoom */
 .country-center-label {
   background: transparent !important;
   border: none !important;
@@ -518,7 +533,7 @@ button:active:not(:disabled) {
      1px  1px 0 var(--map-label-halo);
 }
 
-/* Marqueur de ville recherchée */
+/* Marqueur de ville ou lieu marqué */
 .searched-city-marker {
   display: inline-flex;
   align-items: center;
@@ -775,10 +790,12 @@ button:active:not(:disabled) {
 .rgpd-btn-row {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .rgpd-btn-row button {
   flex: 1;
+  min-width: 120px;
 }
 
 .rgpd-actions-col {
@@ -857,7 +874,6 @@ button:active:not(:disabled) {
   margin-bottom: 16px;
 }
 
-/* Boutons de statut directement colorés selon le code couleur */
 .status-buttons {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -907,7 +923,6 @@ button:active:not(:disabled) {
   margin-bottom: 12px;
 }
 
-/* Sélecteur de date à rotation (Jour / Mois / Année) */
 .date-wheel-block {
   background-color: var(--bg-surface-alt);
   border: 1.5px solid var(--border-subtle);
@@ -1053,7 +1068,7 @@ button:active:not(:disabled) {
   left: 50%;
   transform: translateX(-50%);
   z-index: 950;
-  width: min(560px, calc(100% - 28px));
+  width: min(620px, calc(100% - 28px));
   background-color: var(--bg-surface);
   color: var(--text-main);
   border: 1.5px solid var(--border-subtle);
@@ -1071,8 +1086,9 @@ button:active:not(:disabled) {
 
 .cookie-banner-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 520px) {
