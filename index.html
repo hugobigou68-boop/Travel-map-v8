@@ -1,12 +1,10 @@
-index.html
-100 %
 <!DOCTYPE html>
 <html lang="fr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Atlas — Carte de Voyage</title>
-  <meta name="theme-color" content="#f5f3ef" id="meta-theme-color" />
+  <meta name="theme-color" content="#F7F4EA" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Atlas" />
@@ -15,13 +13,13 @@ index.html
   <link rel="icon" type="image/png" href="icon-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Écran Connexion / Inscription (obligatoire avant d'utiliser Atlas) -->
-  <section id="auth-screen" class="home-screen">
+  <!-- Écran Connexion / Inscription -->
+  <section id="auth-screen" class="screen home-screen">
     <div class="home-content">
       <span class="home-eyebrow">Atlas</span>
       <h1 class="home-title" id="auth-title">Connexion</h1>
@@ -29,10 +27,10 @@ index.html
         Connectez-vous ou créez un compte pour retrouver vos voyages sur tous vos appareils.
       </p>
 
-      <form id="auth-form" class="account-form" style="text-align:left;">
+      <form id="auth-form" class="account-form auth-box">
         <div class="form-group hidden" id="auth-name-group">
           <label for="auth-name">Nom ou pseudo</label>
-          <input type="text" id="auth-name" placeholder="Ex. Alex" />
+          <input type="text" id="auth-name" placeholder="Ex. Camille" />
         </div>
         <div class="form-group">
           <label for="auth-email">Adresse e-mail</label>
@@ -46,14 +44,14 @@ index.html
         <p id="auth-feedback" class="form-feedback hidden"></p>
       </form>
 
-      <button type="button" id="auth-toggle-mode" class="btn-secondary btn-block" style="margin-top:12px;">
+      <button type="button" id="auth-toggle-mode" class="btn-secondary btn-block auth-toggle-btn">
         Créer un compte
       </button>
     </div>
   </section>
 
   <!-- Écran d'accueil -->
-  <section id="home-screen" class="home-screen hidden">
+  <section id="home-screen" class="screen home-screen hidden">
     <!-- Ampoule suspendue en haut à gauche -->
     <button id="lamp-toggle" class="lamp-control" aria-label="Changer le thème clair ou sombre" title="Tirer pour allumer ou éteindre">
       <svg class="lamp-svg" viewBox="0 0 64 130" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -89,40 +87,32 @@ index.html
   </section>
 
   <!-- Écran Carte -->
-  <section id="map-screen" class="map-screen hidden">
-    <header class="app-header">
-      <div class="header-top">
-        <div class="header-left">
-          <button id="btn-back-home" class="btn-ghost" aria-label="Retour à l'accueil">Accueil</button>
-          <span class="header-divider"></span>
-          <h2 class="brand-title">Atlas</h2>
-        </div>
-        <div class="header-right">
-          <button id="btn-map-gallery" class="btn-ghost" aria-label="Ouvrir la galerie">Galerie</button>
-          <button id="btn-theme-mini" class="btn-theme-mini" aria-label="Basculer le thème">Sombre</button>
-        </div>
-      </div>
-
-      <div class="search-bar">
-        <input type="text" id="city-search-input" placeholder="Rechercher une ville..." autocomplete="off" />
-        <button id="city-search-btn" aria-label="Rechercher">Chercher</button>
-      </div>
-      <div id="search-results" class="search-results hidden"></div>
-
-      <div class="legend">
-        <span class="legend-item"><span class="dot lived"></span>J'y vis</span>
-        <span class="legend-item"><span class="dot visited"></span>Visité</span>
-        <span class="legend-item"><span class="dot wishlist"></span>À visiter</span>
-      </div>
-    </header>
-
+  <section id="map-screen" class="screen map-screen hidden">
     <main id="map-wrapper" class="map-wrapper">
       <div id="map"></div>
+
+      <!-- Bouton maison en haut à droite sur la carte -->
+      <button id="btn-back-home" class="map-home-btn" aria-label="Retour à l'accueil" title="Accueil">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5L12 3l9 7.5"></path>
+          <path d="M5 9.5V20h14V9.5"></path>
+          <path d="M9.5 20v-6h5v6"></path>
+        </svg>
+      </button>
+
+      <!-- Barre de recherche détachée en haut -->
+      <div class="floating-search-container">
+        <div class="floating-search-bar">
+          <input type="text" id="city-search-input" placeholder="Rechercher un pays ou une ville..." autocomplete="off" />
+          <button id="city-search-btn" type="button">Chercher</button>
+        </div>
+        <div id="search-results" class="search-results hidden"></div>
+      </div>
     </main>
   </section>
 
   <!-- Écran Galerie -->
-  <section id="gallery-screen" class="gallery-screen hidden">
+  <section id="gallery-screen" class="screen gallery-screen hidden">
     <header class="app-header">
       <div class="header-top">
         <div class="header-left">
@@ -143,7 +133,7 @@ index.html
   </section>
 
   <!-- Écran Paramètres (Compte & RGPD) -->
-  <section id="settings-screen" class="settings-screen hidden">
+  <section id="settings-screen" class="screen settings-screen hidden">
     <header class="app-header">
       <div class="header-top">
         <div class="header-left">
@@ -169,7 +159,7 @@ index.html
           <form id="account-form" class="account-form">
             <div class="form-group">
               <label for="account-name">Prénom ou pseudo</label>
-              <input type="text" id="account-name" placeholder="Ex. Alex" />
+              <input type="text" id="account-name" placeholder="Ex. Camille" />
             </div>
             <div class="form-group">
               <label for="account-email">Adresse e-mail</label>
@@ -178,7 +168,7 @@ index.html
             <button type="submit" class="btn-primary btn-block">Enregistrer les modifications</button>
             <p id="account-feedback" class="form-feedback hidden"></p>
           </form>
-          <button type="button" id="btn-logout" class="btn-danger btn-block" style="margin-top:12px;">
+          <button type="button" id="btn-logout" class="btn-secondary btn-block logout-spacing">
             Se déconnecter
           </button>
         </div>
@@ -204,12 +194,13 @@ index.html
         <div class="settings-card">
           <h3>Vos droits (Accès, portabilité et effacement)</h3>
           <p class="card-desc">
-            Conformément au RGPD, vous pouvez exporter l'ensemble de vos voyages et photos au format JSON ou supprimer définitivement toutes vos données.
+            Conformément au RGPD, vous pouvez exporter l'ensemble de vos voyages et photos au format JSON ou supprimer définitivement votre compte et toutes vos données.
           </p>
           <div class="rgpd-actions-col">
             <button id="btn-export-data" class="btn-secondary btn-block">Exporter mes données (JSON)</button>
-            <button id="btn-delete-account" class="btn-danger btn-block">Supprimer mon compte et mes données</button>
+            <button id="btn-delete-account" class="btn-danger btn-block">Supprimer définitivement mon compte</button>
           </div>
+          <p id="delete-account-feedback" class="form-feedback hidden"></p>
         </div>
 
         <div class="settings-card">
@@ -218,7 +209,7 @@ index.html
             <li><strong>Données collectées :</strong> pseudo, e-mail, pays et villes sélectionnés, dates de séjour et photos importées.</li>
             <li><strong>Finalité :</strong> afficher votre carte personnelle et votre galerie de souvenirs.</li>
             <li><strong>Stockage :</strong> les données sont synchronisées dans Supabase (région UE) et ne sont vendues à aucun tiers.</li>
-            <li><strong>Services tiers :</strong> fonds de carte Carto/MapTiler et recherche OpenStreetMap/MapTiler.</li>
+            <li><strong>Carte &amp; recherche :</strong> fond cartographique vectoriel local/GeoJSON sans clé d'API externe et recherche OpenStreetMap.</li>
           </ul>
         </div>
       </div>
@@ -241,10 +232,26 @@ index.html
 
       <div id="photos-section" class="photos-section hidden">
         <h3>Souvenirs et date de visite</h3>
-        <div class="visit-date-row">
-          <label for="visit-date-input">Date du séjour</label>
-          <input type="date" id="visit-date-input" />
+
+        <div class="date-wheel-block">
+          <span class="date-wheel-label">Date du séjour</span>
+          <div class="date-wheels">
+            <div class="wheel-column">
+              <span class="wheel-caption">Jour</span>
+              <div id="wheel-day" class="wheel-list" role="listbox" aria-label="Jour"></div>
+            </div>
+            <div class="wheel-column">
+              <span class="wheel-caption">Mois</span>
+              <div id="wheel-month" class="wheel-list" role="listbox" aria-label="Mois"></div>
+            </div>
+            <div class="wheel-column">
+              <span class="wheel-caption">Année</span>
+              <div id="wheel-year" class="wheel-list" role="listbox" aria-label="Année"></div>
+            </div>
+          </div>
+          <button type="button" id="btn-clear-date" class="btn-ghost wheel-clear-btn">Effacer la date</button>
         </div>
+
         <label class="upload-label">
           Importer depuis la galerie
           <input type="file" id="photo-input" accept="image/*" multiple hidden />
@@ -281,4 +288,3 @@ index.html
   <script src="app.js"></script>
 </body>
 </html>
-Affichage de index.html

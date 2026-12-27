@@ -1,7 +1,6 @@
 // =========================================================================
-// CONFIGURATION API MAPTILER (OPTIONNEL) & SUPABASE
+// CONFIGURATION SUPABASE (SANS CLÉ D'API CARTE)
 // =========================================================================
-const MAPTILER_KEY = "hoN8RFECWSzhsOLjR94K";
 const SUPABASE_URL = "https://dpvuhgxjoadqemefpaox.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_XW5b5ENvmixCJ1nWBHXELQ_BAKeN5qA";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -12,7 +11,6 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 const htmlEl = document.documentElement;
 const metaThemeColor = document.getElementById("meta-theme-color");
 const lampToggle = document.getElementById("lamp-toggle");
-const btnThemeMini = document.getElementById("btn-theme-mini");
 
 let currentTheme = localStorage.getItem("atlasTheme") || "light";
 
@@ -20,12 +18,10 @@ function applyTheme(theme) {
   currentTheme = theme;
   htmlEl.setAttribute("data-theme", theme);
   localStorage.setItem("atlasTheme", theme);
-  metaThemeColor.setAttribute("content", theme === "light" ? "#f5f3ef" : "#181a1b");
-  if (btnThemeMini) {
-    btnThemeMini.textContent = theme === "light" ? "Sombre" : "Clair";
-  }
-  updateMapTiles();
+  metaThemeColor.setAttribute("content", theme === "light" ? "#F7F4EA" : "#166534");
   if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
+  renderCountryLabels();
+  renderSearchedCities();
 }
 
 function toggleThemeWithLamp() {
@@ -36,15 +32,10 @@ function toggleThemeWithLamp() {
   }
   setTimeout(() => {
     applyTheme(currentTheme === "light" ? "dark" : "light");
-  }, 150);
+  }, 160);
 }
 
 if (lampToggle) lampToggle.addEventListener("click", toggleThemeWithLamp);
-if (btnThemeMini) {
-  btnThemeMini.addEventListener("click", () => {
-    applyTheme(currentTheme === "light" ? "dark" : "light");
-  });
-}
 
 // =========================================================================
 // NAVIGATION : AUTH <-> ACCUEIL <-> CARTE <-> GALERIE <-> PARAMÈTRES
@@ -65,7 +56,11 @@ function showScreen(screen) {
 
   if (screen === mapScreen) {
     if (!map) initMap();
-    else setTimeout(() => map.invalidateSize(), 100);
+    else setTimeout(() => {
+      map.invalidateSize();
+      renderCountryLabels();
+      renderSearchedCities();
+    }, 120);
   } else if (screen === galleryScreen) {
     renderGlobalGallery();
   } else if (screen === settingsScreen) {
@@ -78,7 +73,6 @@ document.getElementById("btn-voyager").addEventListener("click", () => showScree
 document.getElementById("btn-open-gallery").addEventListener("click", () => showScreen(galleryScreen));
 document.getElementById("btn-open-settings").addEventListener("click", () => showScreen(settingsScreen));
 document.getElementById("btn-back-home").addEventListener("click", () => showScreen(homeScreen));
-document.getElementById("btn-map-gallery").addEventListener("click", () => showScreen(galleryScreen));
 document.getElementById("btn-gallery-home").addEventListener("click", () => showScreen(homeScreen));
 document.getElementById("btn-gallery-map").addEventListener("click", () => showScreen(mapScreen));
 document.getElementById("btn-settings-home").addEventListener("click", () => showScreen(homeScreen));
@@ -117,12 +111,12 @@ const authToggleModeBtn = document.getElementById("auth-toggle-mode");
 const authFeedback = document.getElementById("auth-feedback");
 const btnLogout = document.getElementById("btn-logout");
 
-let authMode = "login"; // "login" ou "signup"
+let authMode = "login";
 let currentUser = null;
 
 function setAuthFeedback(msg, isError = false) {
   authFeedback.textContent = msg;
-  authFeedback.style.color = isError ? "var(--danger)" : "var(--color-visited)";
+  authFeedback.style.color = isError ? "var(--danger)" : "var(--status-visited)";
   authFeedback.classList.remove("hidden");
 }
 
@@ -202,7 +196,7 @@ async function loadTravelsFromSupabase() {
   });
   localStorage.setItem("travelMapData", JSON.stringify(userData));
   if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-  renderCities();
+  renderSearchedCities();
 }
 
 async function syncTravelToSupabase(placeKey, entry) {
@@ -275,10 +269,11 @@ accountForm.addEventListener("submit", async (e) => {
 });
 
 // =========================================================================
-// RGPD : COOKIES, EXPORT & SUPPRESSION TOTALE
+// RGPD : COOKIES, EXPORT & SUPPRESSION DE COMPTE À 100%
 // =========================================================================
 const cookieBanner = document.getElementById("cookie-banner");
 const cookieStatusLabel = document.getElementById("cookie-status-label");
+const deleteAccountFeedback = document.getElementById("delete-account-feedback");
 
 function setCookieConsent(value) {
   localStorage.setItem("atlasCookieConsent", value);
@@ -324,12 +319,42 @@ document.getElementById("btn-export-data").addEventListener("click", () => {
 });
 
 document.getElementById("btn-delete-account").addEventListener("click", async () => {
-  const confirmed = confirm("Voulez-vous vraiment supprimer votre compte, tous vos pays, villes et photos ? Cette action est irréversible.");
+  const confirmed = confirm("Voulez-vous vraiment supprimer définitivement votre compte authentifié ainsi que tous vos voyages, dates et photos ?");
   if (!confirmed) return;
+
+  deleteAccountFeedback.classList.remove("hidden");
+  deleteAccountFeedback.style.color = "var(--text-muted)";
+  deleteAccountFeedback.textContent = "Suppression du compte et des données en cours...";
+
+  let authUserDeleted = false;
+
   if (currentUser) {
     await supabaseClient.from("travels").delete().eq("user_id", currentUser.id);
+
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    const token = sessionData?.session?.access_token;
+
+    try {
+      const { error: rpcError } = await supabaseClient.rpc("delete_user_account");
+      if (!rpcError) authUserDeleted = true;
+    } catch (_) {}
+
+    if (!authUserDeleted && token) {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/delete-user`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          }
+        });
+        if (res.ok) authUserDeleted = true;
+      } catch (_) {}
+    }
+
     await supabaseClient.auth.signOut();
   }
+
   localStorage.removeItem("travelMapData");
   localStorage.removeItem("travelMapCustomCities");
   localStorage.removeItem("atlasAccount");
@@ -337,15 +362,22 @@ document.getElementById("btn-delete-account").addEventListener("click", async ()
   customCities = [];
   userAccount = { name: "", email: "" };
   currentUser = null;
+
   if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-  renderCities();
+  renderSearchedCities();
   renderGlobalGallery();
-  alert("Toutes vos données de voyage ont été supprimées.");
+
+  deleteAccountFeedback.classList.add("hidden");
+  alert(
+    authUserDeleted
+      ? "Votre compte et toutes vos données ont été supprimés définitivement."
+      : "Vos données de voyage ont été effacées et vous êtes déconnecté. Pour supprimer l'entrée auth.users si la fonction SQL/Edge n'est pas encore créée, exécutez la fonction delete_user_account dans Supabase."
+  );
   showScreen(authScreen);
 });
 
 // =========================================================================
-// OUTILS PHOTOS & COMPRESSION
+// OUTILS PHOTOS, ROUE DE DATE & COMPRESSION
 // =========================================================================
 function getEntryPhotos(entry) {
   if (!entry || !Array.isArray(entry.photos)) return [];
@@ -397,37 +429,159 @@ function deletePhotoAt(key, index) {
   renderGlobalGallery();
 }
 
+// Roue de sélection de date (Jour / Mois / Année)
+const wheelDayEl = document.getElementById("wheel-day");
+const wheelMonthEl = document.getElementById("wheel-month");
+const wheelYearEl = document.getElementById("wheel-year");
+const btnClearDate = document.getElementById("btn-clear-date");
+
+const MONTHS_FR = [
+  { value: "01", label: "Janvier" },
+  { value: "02", label: "Février" },
+  { value: "03", label: "Mars" },
+  { value: "04", label: "Avril" },
+  { value: "05", label: "Mai" },
+  { value: "06", label: "Juin" },
+  { value: "07", label: "Juillet" },
+  { value: "08", label: "Août" },
+  { value: "09", label: "Septembre" },
+  { value: "10", label: "Octobre" },
+  { value: "11", label: "Novembre" },
+  { value: "12", label: "Décembre" }
+];
+
+const ITEM_HEIGHT = 36;
+let selectedDay = "01";
+let selectedMonth = "01";
+let selectedYear = "2025";
+let isSyncingWheels = false;
+
+function buildWheelOptions(container, items, onSelect) {
+  container.innerHTML = "";
+  items.forEach((item) => {
+    const el = document.createElement("div");
+    el.className = "wheel-option";
+    el.dataset.value = item.value;
+    el.textContent = item.label;
+    el.addEventListener("click", () => {
+      onSelect(item.value, true);
+    });
+    container.appendChild(el);
+  });
+
+  let scrollTimer = null;
+  container.addEventListener("scroll", () => {
+    if (isSyncingWheels) return;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      const idx = Math.round(container.scrollTop / ITEM_HEIGHT);
+      const clampedIdx = Math.max(0, Math.min(items.length - 1, idx));
+      const chosen = items[clampedIdx];
+      if (chosen) onSelect(chosen.value, true);
+    }, 90);
+  });
+}
+
+function highlightWheel(container, value) {
+  const opts = container.querySelectorAll(".wheel-option");
+  let targetIndex = 0;
+  opts.forEach((opt, idx) => {
+    const active = opt.dataset.value === value;
+    opt.classList.toggle("selected", active);
+    if (active) targetIndex = idx;
+  });
+  isSyncingWheels = true;
+  container.scrollTop = targetIndex * ITEM_HEIGHT;
+  setTimeout(() => {
+    isSyncingWheels = false;
+  }, 120);
+}
+
+function initDateWheels() {
+  const days = Array.from({ length: 31 }, (_, i) => {
+    const v = String(i + 1).padStart(2, "0");
+    return { value: v, label: v };
+  });
+  const currentYear = new Date().getFullYear();
+  const years = [];
+  for (let y = currentYear; y >= 1950; y--) {
+    years.push({ value: String(y), label: String(y) });
+  }
+
+  buildWheelOptions(wheelDayEl, days, (val) => {
+    selectedDay = val;
+    highlightWheel(wheelDayEl, selectedDay);
+    commitWheelDate();
+  });
+
+  buildWheelOptions(wheelMonthEl, MONTHS_FR, (val) => {
+    selectedMonth = val;
+    highlightWheel(wheelMonthEl, selectedMonth);
+    commitWheelDate();
+  });
+
+  buildWheelOptions(wheelYearEl, years, (val) => {
+    selectedYear = val;
+    highlightWheel(wheelYearEl, selectedYear);
+    commitWheelDate();
+  });
+}
+
+function setWheelsFromDateString(dateStr) {
+  if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split("-");
+    selectedYear = y;
+    selectedMonth = m;
+    selectedDay = d;
+  } else {
+    selectedYear = String(new Date().getFullYear());
+    selectedMonth = "01";
+    selectedDay = "01";
+  }
+  highlightWheel(wheelDayEl, selectedDay);
+  highlightWheel(wheelMonthEl, selectedMonth);
+  highlightWheel(wheelYearEl, selectedYear);
+}
+
+function commitWheelDate() {
+  if (!activeKey) return;
+  if (!userData[activeKey]) {
+    userData[activeKey] = { status: "visited", photos: [], visitDate: "" };
+  }
+  const isoDate = `${selectedYear}-${selectedMonth}-${selectedDay}`;
+  userData[activeKey].visitDate = isoDate;
+  saveData();
+}
+
+btnClearDate.addEventListener("click", () => {
+  if (!activeKey) return;
+  if (!userData[activeKey]) {
+    userData[activeKey] = { status: "visited", photos: [], visitDate: "" };
+  }
+  userData[activeKey].visitDate = "";
+  saveData();
+  setWheelsFromDateString("");
+});
+
+initDateWheels();
+
 // =========================================================================
-// CARTE & COULEURS PASTEL
+// CARTE PROPRE (SANS CLÉ API) : FRONTIÈRES NOIRES, PAYS BEIGE, OCÉAN GRIS CLAIR, ÎLES & NOMS EN NOIR
 // =========================================================================
 let map = null;
-let tileLayer = null;
 let countriesLayer = null;
-let cityMarkersGroup = null;
+let countryLabelsGroup = null;
+let searchedCitiesGroup = null;
 
 function getPalette() {
-  if (currentTheme === "dark") {
-    return { lived: "#6d96b8", visited: "#74a688", wishlist: "#d9a76c", none: "#2f3336", stroke: "#202325" };
-  }
-  return { lived: "#7ea8c8", visited: "#88b89a", wishlist: "#e6b87d", none: "#d8d4cb", stroke: "#fbfaf8" };
-}
-
-function getTileUrl() {
-  const useMapTiler = MAPTILER_KEY && MAPTILER_KEY !== "TA_CLE_MAPTILER_ICI";
-  if (useMapTiler) {
-    return currentTheme === "light"
-      ? `https://api.maptiler.com/maps/dataviz-light/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`
-      : `https://api.maptiler.com/maps/dataviz-dark/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`;
-  }
-  return currentTheme === "light"
-    ? "https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png";
-}
-
-function updateMapTiles() {
-  if (!map) return;
-  if (tileLayer) map.removeLayer(tileLayer);
-  tileLayer = L.tileLayer(getTileUrl(), { attribution: "&copy; OpenStreetMap &copy; CARTO", maxZoom: 19 }).addTo(map);
+  const styles = getComputedStyle(document.documentElement);
+  return {
+    lived: styles.getPropertyValue("--status-lived").trim() || "#5B8FB9",
+    visited: styles.getPropertyValue("--status-visited").trim() || "#2E8B57",
+    wishlist: styles.getPropertyValue("--status-wishlist").trim() || "#EAB308",
+    land: styles.getPropertyValue("--map-land").trim() || "#EFEAD8",
+    stroke: styles.getPropertyValue("--map-border").trim() || "#141715"
+  };
 }
 
 function getCountryStyle(feature) {
@@ -435,118 +589,295 @@ function getCountryStyle(feature) {
   const name = feature.properties.name || feature.properties.ADMIN || "Inconnu";
   const entry = userData[`country:${name}`];
   const status = entry ? entry.status : "none";
+
+  let fillColor = p.land;
+  if (status === "lived") fillColor = p.lived;
+  else if (status === "visited") fillColor = p.visited;
+  else if (status === "wishlist") fillColor = p.wishlist;
+
   return {
-    fillColor: p[status] || p.none,
-    weight: 1,
+    fillColor,
+    weight: 1.15,
     opacity: 1,
     color: p.stroke,
-    fillOpacity: status === "none" ? 0.5 : 0.85
+    fillOpacity: 0.96
   };
 }
 
+const MAJOR_ISLANDS_GEOJSON = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      properties: { name: "Islande" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-24.5, 63.4], [-22.6, 65.8], [-18.5, 66.5], [-14.3, 65.4],
+          [-13.6, 64.2], [-18.0, 63.4], [-24.5, 63.4]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Groenland" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-51.8, 60.1], [-56.0, 68.0], [-68.0, 76.5], [-42.0, 82.8],
+          [-20.0, 81.2], [-22.0, 70.0], [-42.5, 60.5], [-51.8, 60.1]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Madagascar" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [49.2, -12.1], [50.4, -15.4], [48.2, -21.8], [46.3, -25.2],
+          [44.1, -24.8], [43.5, -19.5], [46.2, -15.6], [49.2, -12.1]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Taïwan" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [120.1, 22.0], [120.2, 25.2], [122.0, 25.0], [121.5, 22.0], [120.1, 22.0]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Hokkaido" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [139.8, 41.5], [140.2, 45.4], [145.6, 44.2], [145.0, 42.8], [139.8, 41.5]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Corse" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [8.55, 41.4], [8.75, 42.95], [9.55, 43.0], [9.45, 41.4], [8.55, 41.4]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Sardaigne" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [8.15, 39.0], [8.25, 41.25], [9.75, 41.15], [9.65, 38.95], [8.15, 39.0]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Sicile" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [12.45, 37.8], [13.4, 38.2], [15.6, 38.2], [15.1, 36.7], [12.6, 37.5], [12.45, 37.8]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Crète" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [23.5, 35.4], [25.0, 35.5], [26.3, 35.1], [24.8, 34.9], [23.5, 35.4]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Hawaï" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-160.2, 22.1], [-156.0, 20.9], [-154.8, 19.5], [-156.0, 18.9], [-159.8, 21.8], [-160.2, 22.1]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Nouvelle-Calédonie" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [163.6, -20.1], [165.4, -20.8], [167.1, -22.3], [166.2, -22.5], [163.6, -20.1]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Terre-Neuve" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-59.4, 47.6], [-57.8, 51.5], [-55.4, 51.3], [-52.6, 47.5], [-55.5, 46.8], [-59.4, 47.6]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Sumatra" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [95.2, 5.6], [98.5, 3.8], [104.8, -2.5], [106.0, -5.8], [101.0, -3.2], [95.2, 5.6]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Java" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [105.2, -6.5], [111.5, -6.8], [114.4, -8.6], [106.5, -7.7], [105.2, -6.5]
+        ]]
+      }
+    },
+    {
+      type: "Feature",
+      properties: { name: "Bornéo" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [109.0, 1.8], [114.5, 5.5], [118.8, 4.5], [117.5, -3.8], [111.0, -3.2], [109.0, 1.8]
+        ]]
+      }
+    }
+  ]
+};
+
+let allGeoFeatures = [];
+
+function getFeatureCenter(feature) {
+  try {
+    const layer = L.geoJSON(feature);
+    const bounds = layer.getBounds();
+    if (bounds.isValid()) return bounds.getCenter();
+  } catch (_) {}
+  return null;
+}
+
+function renderCountryLabels() {
+  if (!map || !countryLabelsGroup) return;
+  countryLabelsGroup.clearLayers();
+  const zoom = map.getZoom();
+
+  allGeoFeatures.forEach((feature) => {
+    const name = feature.properties?.name || feature.properties?.ADMIN;
+    if (!name) return;
+    const isIsland = MAJOR_ISLANDS_GEOJSON.features.some((f) => f.properties.name === name);
+    if (isIsland && zoom < 3) return;
+
+    const center = getFeatureCenter(feature);
+    if (!center) return;
+
+    const icon = L.divIcon({
+      className: "country-center-label",
+      html: `<span>${name}</span>`,
+      iconSize: [null, null],
+      iconAnchor: [0, 0]
+    });
+
+    L.marker(center, { icon, interactive: false }).addTo(countryLabelsGroup);
+  });
+}
+
 function initMap() {
-  map = L.map("map", { center: [28, 8], zoom: 2, minZoom: 2, maxZoom: 16, worldCopyJump: true });
-  updateMapTiles();
-  cityMarkersGroup = L.layerGroup().addTo(map);
+  map = L.map("map", {
+    center: [24, 10],
+    zoom: 2,
+    minZoom: 2,
+    maxZoom: 15,
+    worldCopyJump: true
+  });
+
+  countryLabelsGroup = L.layerGroup().addTo(map);
+  searchedCitiesGroup = L.layerGroup().addTo(map);
 
   fetch("https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json")
     .then((res) => res.json())
     .then((data) => {
-      countriesLayer = L.geoJSON(data, {
+      const merged = {
+        type: "FeatureCollection",
+        features: [...(data.features || []), ...MAJOR_ISLANDS_GEOJSON.features]
+      };
+      allGeoFeatures = merged.features;
+
+      countriesLayer = L.geoJSON(merged, {
         style: getCountryStyle,
         onEachFeature: (feature, layer) => {
-          const name = feature.properties.name || "Inconnu";
+          const name = feature.properties.name || feature.properties.ADMIN || "Inconnu";
           layer.on("click", () => openModal("country", name));
-          layer.on("mouseover", () => layer.setStyle({ weight: 1.8 }));
+          layer.on("mouseover", () => layer.setStyle({ weight: 2 }));
           layer.on("mouseout", () => countriesLayer.resetStyle(layer));
         }
       }).addTo(map);
-    })
-    .catch(() => console.warn("Impossible de charger le GeoJSON des pays."));
 
-  map.on("zoomend", renderCities);
-  renderCities();
+      renderCountryLabels();
+    })
+    .catch(() => {
+      allGeoFeatures = MAJOR_ISLANDS_GEOJSON.features;
+      countriesLayer = L.geoJSON(MAJOR_ISLANDS_GEOJSON, {
+        style: getCountryStyle,
+        onEachFeature: (feature, layer) => {
+          const name = feature.properties.name || "Île";
+          layer.on("click", () => openModal("country", name));
+        }
+      }).addTo(map);
+      renderCountryLabels();
+    });
+
+  map.on("zoomend", () => {
+    renderCountryLabels();
+    renderSearchedCities();
+  });
 }
 
-const BASE_CITIES = [
-  { name: "Paris", lat: 48.8566, lng: 2.3522, minZoom: 2 },
-  { name: "New York", lat: 40.7128, lng: -74.006, minZoom: 2 },
-  { name: "Tokyo", lat: 35.6762, lng: 139.6503, minZoom: 2 },
-  { name: "Londres", lat: 51.5074, lng: -0.1278, minZoom: 2 },
-  { name: "Pékin", lat: 39.9042, lng: 116.4074, minZoom: 2 },
-  { name: "Le Caire", lat: 30.0444, lng: 31.2357, minZoom: 2 },
-  { name: "São Paulo", lat: -23.5505, lng: -46.6333, minZoom: 2 },
-  { name: "Sydney", lat: -33.8688, lng: 151.2093, minZoom: 2 },
-  { name: "Mexico", lat: 19.4326, lng: -99.1332, minZoom: 2 },
-  { name: "Mumbai", lat: 19.076, lng: 72.8777, minZoom: 2 },
-  { name: "Madrid", lat: 40.4168, lng: -3.7038, minZoom: 4 },
-  { name: "Rome", lat: 41.9028, lng: 12.4964, minZoom: 4 },
-  { name: "Berlin", lat: 52.52, lng: 13.405, minZoom: 4 },
-  { name: "Lisbonne", lat: 38.7223, lng: -9.1393, minZoom: 4 },
-  { name: "Amsterdam", lat: 52.3676, lng: 4.9041, minZoom: 4 },
-  { name: "Bruxelles", lat: 50.8503, lng: 4.3517, minZoom: 4 },
-  { name: "Athènes", lat: 37.9838, lng: 23.7275, minZoom: 4 },
-  { name: "Istanbul", lat: 41.0082, lng: 28.9784, minZoom: 4 },
-  { name: "Dubaï", lat: 25.2048, lng: 55.2708, minZoom: 4 },
-  { name: "Bangkok", lat: 13.7563, lng: 100.5018, minZoom: 4 },
-  { name: "Séoul", lat: 37.5665, lng: 126.978, minZoom: 4 },
-  { name: "Singapour", lat: 1.3521, lng: 103.8198, minZoom: 4 },
-  { name: "Los Angeles", lat: 34.0522, lng: -118.2437, minZoom: 4 },
-  { name: "Montréal", lat: 45.5017, lng: -73.5673, minZoom: 4 },
-  { name: "Buenos Aires", lat: -34.6037, lng: -58.3816, minZoom: 4 },
-  { name: "Rio de Janeiro", lat: -22.9068, lng: -43.1729, minZoom: 4 },
-  { name: "Marrakech", lat: 31.6295, lng: -7.9811, minZoom: 4 },
-  { name: "Le Cap", lat: -33.9249, lng: 18.4241, minZoom: 4 },
-  { name: "Toulouse", lat: 43.6047, lng: 1.4442, minZoom: 5 },
-  { name: "Lyon", lat: 45.764, lng: 4.8357, minZoom: 5 },
-  { name: "Marseille", lat: 43.2965, lng: 5.3698, minZoom: 5 },
-  { name: "Bordeaux", lat: 44.8378, lng: -0.5792, minZoom: 6 },
-  { name: "Nice", lat: 43.7102, lng: 7.262, minZoom: 6 },
-  { name: "Nantes", lat: 47.2184, lng: -1.5536, minZoom: 6 },
-  { name: "Strasbourg", lat: 48.5734, lng: 7.7521, minZoom: 6 },
-  { name: "Lille", lat: 50.6292, lng: 3.0573, minZoom: 6 },
-  { name: "Barcelone", lat: 41.3874, lng: 2.1686, minZoom: 5 },
-  { name: "Milan", lat: 45.4642, lng: 9.19, minZoom: 5 },
-  { name: "Venise", lat: 45.4408, lng: 12.3155, minZoom: 6 },
-  { name: "Florence", lat: 43.7696, lng: 11.2558, minZoom: 6 },
-  { name: "Porto", lat: 41.1579, lng: -8.6291, minZoom: 6 },
-  { name: "Munich", lat: 48.1351, lng: 11.582, minZoom: 5 },
-  { name: "Prague", lat: 50.0755, lng: 14.4378, minZoom: 5 },
-  { name: "Vienne", lat: 48.2082, lng: 16.3738, minZoom: 5 },
-  { name: "Genève", lat: 46.2044, lng: 6.1432, minZoom: 6 }
-];
-
-function renderCities() {
-  if (!map || !cityMarkersGroup) return;
+function renderSearchedCities() {
+  if (!map || !searchedCitiesGroup) return;
   const p = getPalette();
-  const currentZoom = map.getZoom();
-  cityMarkersGroup.clearLayers();
+  searchedCitiesGroup.clearLayers();
 
-  [...BASE_CITIES, ...customCities].forEach((city) => {
-    if (currentZoom >= city.minZoom) {
-      const entry = userData[`city:${city.name}`];
-      const status = entry ? entry.status : "none";
-      const dotColor = status === "none" ? "#9aa0a6" : p[status];
+  customCities.forEach((city) => {
+    const entry = userData[`city:${city.name}`];
+    const status = entry ? entry.status : "none";
+    const dotColor = status === "none" ? "#141715" : p[status];
 
-      const icon = L.divIcon({
-        className: "",
-        html: `<div class="city-marker"><span class="city-dot" style="background:${dotColor}"></span><span>${city.name}</span></div>`,
-        iconSize: [null, null],
-        iconAnchor: [10, 10]
-      });
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="searched-city-marker"><span class="city-dot" style="background:${dotColor}"></span><span>${city.name}</span></div>`,
+      iconSize: [null, null],
+      iconAnchor: [10, 10]
+    });
 
-      const marker = L.marker([city.lat, city.lng], { icon });
-      marker.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        openModal("city", city.name);
-      });
-      marker.addTo(cityMarkersGroup);
-    }
+    const marker = L.marker([city.lat, city.lng], { icon });
+    marker.on("click", (e) => {
+      L.DomEvent.stopPropagation(e);
+      openModal("city", city.name);
+    });
+    marker.addTo(searchedCitiesGroup);
   });
 }
 
 // =========================================================================
-// RECHERCHE DE VILLES
+// RECHERCHE DE PAYS OU VILLES
 // =========================================================================
 const searchInput = document.getElementById("city-search-input");
 const searchBtn = document.getElementById("city-search-btn");
@@ -559,30 +890,40 @@ function performSearch() {
   searchResults.innerHTML = `<div class="search-result-item">Recherche en cours...</div>`;
   searchResults.classList.remove("hidden");
 
-  const useMapTiler = MAPTILER_KEY && MAPTILER_KEY !== "TA_CLE_MAPTILER_ICI";
-  const url = useMapTiler
-    ? `https://api.maptiler.com/geocoding/${encodeURIComponent(query)}.json?key=${MAPTILER_KEY}&types=municipality,place&limit=5&language=fr`
-    : `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&accept-language=fr`;
+  const matchedCountryFeature = allGeoFeatures.find((f) => {
+    const n = (f.properties?.name || f.properties?.ADMIN || "").toLowerCase();
+    return n === query.toLowerCase() || n.includes(query.toLowerCase());
+  });
 
-  fetch(url)
+  fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&accept-language=fr`)
     .then((res) => res.json())
     .then((data) => {
       searchResults.innerHTML = "";
-      let items = [];
-      if (useMapTiler && data.features) {
-        items = data.features.map((f) => ({
-          name: f.text || f.place_name.split(",")[0],
-          label: f.place_name,
-          lat: f.center[1],
-          lng: f.center[0]
-        }));
-      } else if (Array.isArray(data)) {
-        items = data.map((d) => ({
-          name: d.display_name.split(",")[0],
-          label: d.display_name,
-          lat: parseFloat(d.lat),
-          lng: parseFloat(d.lon)
-        }));
+      const items = [];
+
+      if (matchedCountryFeature) {
+        const cName = matchedCountryFeature.properties.name || matchedCountryFeature.properties.ADMIN;
+        const center = getFeatureCenter(matchedCountryFeature);
+        items.push({
+          type: "country",
+          name: cName,
+          label: `${cName} (Pays / Territoire)`,
+          lat: center ? center.lat : 20,
+          lng: center ? center.lng : 0
+        });
+      }
+
+      if (Array.isArray(data)) {
+        data.forEach((d) => {
+          const shortName = d.display_name.split(",")[0];
+          items.push({
+            type: "city",
+            name: shortName,
+            label: d.display_name,
+            lat: parseFloat(d.lat),
+            lng: parseFloat(d.lon)
+          });
+        });
       }
 
       if (!items.length) {
@@ -597,7 +938,12 @@ function performSearch() {
         div.addEventListener("click", () => {
           searchResults.classList.add("hidden");
           searchInput.value = "";
-          addOrFocusCity(item.name, item.lat, item.lng);
+          if (item.type === "country") {
+            map.setView([item.lat, item.lng], 4);
+            openModal("country", item.name);
+          } else {
+            addOrFocusSearchedCity(item.name, item.lat, item.lng);
+          }
         });
         searchResults.appendChild(div);
       });
@@ -607,15 +953,14 @@ function performSearch() {
     });
 }
 
-function addOrFocusCity(name, lat, lng) {
-  const existsInBase = BASE_CITIES.some((c) => c.name.toLowerCase() === name.toLowerCase());
-  const existsInCustom = customCities.some((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (!existsInBase && !existsInCustom) {
-    customCities.push({ name, lat, lng, minZoom: 4 });
+function addOrFocusSearchedCity(name, lat, lng) {
+  const exists = customCities.some((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (!exists) {
+    customCities.push({ name, lat, lng });
     saveData();
   }
   map.setView([lat, lng], Math.max(map.getZoom(), 6));
-  renderCities();
+  renderSearchedCities();
   openModal("city", name);
 }
 
@@ -625,7 +970,7 @@ searchInput.addEventListener("keydown", (e) => {
 });
 
 // =========================================================================
-// MODALE PAYS / VILLE + DATE & PHOTOS
+// MODALE PAYS / VILLE + ROUE DE DATE & PHOTOS
 // =========================================================================
 const modal = document.getElementById("info-modal");
 const modalType = document.getElementById("modal-type");
@@ -633,7 +978,6 @@ const modalTitle = document.getElementById("modal-title");
 const closeModalBtn = document.getElementById("close-modal");
 const statusBtns = document.querySelectorAll(".status-btn");
 const photosSection = document.getElementById("photos-section");
-const visitDateInput = document.getElementById("visit-date-input");
 const photoInput = document.getElementById("photo-input");
 const photoGallery = document.getElementById("photo-gallery");
 const lightbox = document.getElementById("lightbox");
@@ -661,7 +1005,7 @@ function updateModalUI() {
 
   if (entry.status === "visited") {
     photosSection.classList.remove("hidden");
-    visitDateInput.value = entry.visitDate || "";
+    setTimeout(() => setWheelsFromDateString(entry.visitDate || ""), 30);
     renderPhotos(getEntryPhotos(entry));
   } else {
     photosSection.classList.add("hidden");
@@ -679,17 +1023,8 @@ statusBtns.forEach((btn) => {
     saveData();
     updateModalUI();
     if (countriesLayer) countriesLayer.setStyle(getCountryStyle);
-    renderCities();
+    renderSearchedCities();
   });
-});
-
-visitDateInput.addEventListener("change", () => {
-  if (!activeKey) return;
-  if (!userData[activeKey]) {
-    userData[activeKey] = { status: "visited", photos: [], visitDate: "" };
-  }
-  userData[activeKey].visitDate = visitDateInput.value;
-  saveData();
 });
 
 closeModalBtn.addEventListener("click", () => modal.classList.add("hidden"));
@@ -764,7 +1099,7 @@ photoInput.addEventListener("change", async (e) => {
   if (!userData[activeKey]) {
     userData[activeKey] = { status: "visited", photos: [], visitDate: "" };
   }
-  const chosenDate = visitDateInput.value || userData[activeKey].visitDate || "";
+  const chosenDate = userData[activeKey].visitDate || `${selectedYear}-${selectedMonth}-${selectedDay}`;
 
   for (const file of files) {
     const compressed = await compressImage(file);
@@ -781,7 +1116,7 @@ lightbox.addEventListener("click", (e) => {
 });
 
 // =========================================================================
-// GALERIE GLOBALE (AVEC SUPPRESSION INDIVIDUELLE)
+// GALERIE GLOBALE
 // =========================================================================
 let galleryFilter = "all";
 const galleryContent = document.getElementById("gallery-content");
