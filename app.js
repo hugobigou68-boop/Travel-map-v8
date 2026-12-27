@@ -2,7 +2,7 @@
 // CONFIGURATION API MAPTILER (OPTIONNEL) & SUPABASE
 // =========================================================================
 const MAPTILER_KEY = "hoN8RFECWSzhsOLjR94K";
-const SUPABASE_URL = "https://dpvuhgxjoadqemefpaox.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://dpvuhgxjoadqemefpaox.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_XW5b5ENvmixCJ1nWBHXELQ_BAKeN5qA";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
